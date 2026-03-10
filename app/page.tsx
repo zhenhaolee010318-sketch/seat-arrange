@@ -1,65 +1,112 @@
-import Image from "next/image";
+"use client";
+
+import { useState, useCallback, useRef } from "react";
+import { toPng } from "html-to-image";
+import { Student } from "@/types";
+import { createStudents, createStudent } from "@/lib/students";
+import { assignSeats } from "@/lib/seating-algorithm";
+import SeatingChart from "@/components/SeatingChart";
+import AddStudentForm from "@/components/AddStudentForm";
+
+const initialStudents = createStudents();
+const RANDOMNESS = 8; // 重新排列时的随机抖动幅度
 
 export default function Home() {
+  const [students, setStudents] = useState<Student[]>(initialStudents);
+  const [seatingMap, setSeatingMap] = useState(() =>
+    assignSeats(initialStudents)
+  );
+  const chartRef = useRef<HTMLDivElement>(null);
+
+  const handleSwap = useCallback((seatA: string, seatB: string) => {
+    setSeatingMap((prev) => {
+      const next = new Map(prev);
+      const a = next.get(seatA) ?? null;
+      const b = next.get(seatB) ?? null;
+      next.set(seatA, b);
+      next.set(seatB, a);
+      return next;
+    });
+  }, []);
+
+  const handleAddStudent = useCallback(
+    (name: string) => {
+      const rank = students.length + 1;
+      const newStudent = createStudent(name, rank);
+      const newStudents = [...students, newStudent];
+      setStudents(newStudents);
+      setSeatingMap(assignSeats(newStudents, RANDOMNESS));
+    },
+    [students]
+  );
+
+  const handleReset = useCallback(() => {
+    setSeatingMap(assignSeats(students, RANDOMNESS));
+  }, [students]);
+
+  const handleExport = useCallback(async () => {
+    if (!chartRef.current) return;
+    try {
+      const dataUrl = await toPng(chartRef.current, {
+        pixelRatio: 2,
+        backgroundColor: "#f5f1eb",
+      });
+      const link = document.createElement("a");
+      link.download = "座位表.png";
+      link.href = dataUrl;
+      link.click();
+    } catch (err) {
+      console.error("导出失败:", err);
+    }
+  }, []);
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
+    <div className="min-h-screen py-8 px-4">
+      <div className="max-w-4xl mx-auto">
+        {/* Header */}
+        <header className="text-center mb-6 animate-in">
+          <h1
+            className="text-2xl font-bold tracking-wide"
+            style={{ color: "var(--text)", letterSpacing: "0.08em" }}
+          >
+            九年级7班 · 座位排列
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p
+            className="text-sm mt-1.5"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            拖拽学生卡片交换座位 · 点击重新排列随机分配
           </p>
+        </header>
+
+        {/* Actions */}
+        <div className="flex items-center justify-between mb-5 gap-3 flex-wrap animate-in animate-in-delay-1">
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={handleReset} className="btn-primary">
+              重新排列
+            </button>
+            <button type="button" onClick={handleExport} className="btn-secondary">
+              导出图片
+            </button>
+          </div>
+          <AddStudentForm onAdd={handleAddStudent} />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+
+        {/* Seating chart */}
+        <SeatingChart
+          ref={chartRef}
+          seatingMap={seatingMap}
+          onSwap={handleSwap}
+        />
+
+        {/* Footer */}
+        <p
+          className="text-center mt-6 text-xs"
+          style={{ color: "var(--text-muted)" }}
+        >
+          共 {students.length} 名学生 · 含讲台两侧共 56 个座位
+        </p>
+      </div>
     </div>
   );
 }
